@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>Code.gs patcher</title>
+<style>
+:root{--bg:#F7F5F1;--s:#fff;--t:#211F1C;--m:#5F5A51;--b:#E0DACD;--a:#5448C8;--ok:#1E6B3A;--bad:#A4262C}
+@media(prefers-color-scheme:dark){:root{--bg:#15141A;--s:#1F1E26;--t:#F1EFEA;--m:#A6A2B0;--b:#352F3F;--a:#9C93F5;--ok:#7FD29A;--bad:#FF9C9C}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:15px/1.5 system-ui,sans-serif;padding:24px}
+main{max-width:900px;margin:auto;display:grid;gap:16px}h1{margin:0;font-size:24px}p{margin:0;color:var(--m)}
+textarea{width:100%;min-height:200px;font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;padding:12px;border-radius:12px;border:1px solid var(--b);background:var(--s);color:var(--t)}
+.row{display:flex;gap:10px;flex-wrap:wrap}button{font:inherit;font-weight:600;padding:10px 18px;border-radius:10px;border:1px solid var(--b);background:var(--s);color:var(--t);cursor:pointer}
+button.p{background:var(--a);border-color:var(--a);color:var(--bg)}ul{list-style:none;margin:0;padding:14px;border:1px solid var(--b);border-radius:12px;background:var(--s);display:grid;gap:6px}
+.ok{color:var(--ok)}.bad{color:var(--bad)}:focus-visible{outline:2px solid var(--a);outline-offset:2px}
+</style></head><body><main>
+<h1>Code.gs patcher</h1>
+<p>Paste your current Code.gs, press Patch, then copy the full result back into the Apps Script editor. Everything runs in this page; nothing is uploaded. Safe to run twice.</p>
+<label for="in"><b>1. Your current Code.gs</b></label><textarea id="in" spellcheck="false" placeholder="Paste the whole file here"></textarea>
+<div class="row"><button class="p" id="go">2. Patch</button></div>
+<ul id="log" hidden></ul>
+<label for="out"><b>3. Patched Code.gs</b></label><textarea id="out" spellcheck="false" readonly></textarea>
+<div class="row"><button id="copy">Copy</button><button id="dl">Download Code.gs</button></div>
+<p>Then in Apps Script: Deploy &gt; Manage deployments &gt; Edit &gt; New version. The old code keeps running until you do.</p>
+<script id="logic">
+function rx(find){return new RegExp(find.trim().split(/\s+/).map(function(s){return s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');}).join('\\s+'),'g');}
+var BLOCK = String.raw`
+// ===== Added by patch: email log, public team, email usage =====
+// Sends the mail, then records it so the admin's Email & Usage tab can count it.
+function sendMail_(opts) {
+  MailApp.sendEmail(opts);
+  try { sheet_('EmailLog').appendRow([new Date().toISOString(), String(opts.to || '')]); }
+  catch (e) { /* logging must never block an email */ }
+}
+
+// Public: the Team section on the homepage.
+function handlePublicTeam_() {
+  try {
+    var team = sortByOrder_(sheetToObjects_(sheet_('Team')))
+      .filter(function (m) { return m.name; })
+      .map(function (m) { return { name: m.name, role: m.role || '', linkedin: m.linkedin || '', about: m.about || '', imageUrl: m.imageUrl || '' }; });
+    return { ok: true, team: team };
+  } catch (e) { return { ok: true, team: [] }; }
+}
+
+// Admin only: email counts, today's quota and the account list.
+// An account's count is mail sent to its recovery email.
+function handleEmailUsage_() {
+  var tz = Session.getScriptTimeZone(), now = new Date();
+  var dayKey = function (d) { return Utilities.formatDate(new Date(d), tz, 'yyyy-MM-dd'); };
+  var today = dayKey(now), cutoff = now.getTime() - 30 * 864e5;
+  var byTo = {}, byDay = {}, sentToday = 0;
+  sheetToObjects_(sheet_('EmailLog')).forEach(function (r) {
+    var t = new Date(r.timestamp).getTime(); if (!t || t < cutoff) return;
+    var to = String(r.to).toLowerCase(), k = dayKey(t);
+    byTo[to] = byTo[to] || { sent: 0, today: 0 }; byTo[to].sent++;
+    byDay[k] = (byDay[k] || 0) + 1;
+    if (k === today) { byTo[to].today++; sentToday++; }
+  });
+  var labels = [], counts = [];
+  for (var i = 13; i >= 0; i--) {
+    var d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+    labels.push(Utilities.formatDate(d, tz, 'd MMM')); counts.push(byDay[dayKey(d)] || 0);
+  }
+  var accounts = sheetToObjects_(sheet_('Admin')).filter(function (a) { return a.username; }).map(function (a, i) {
+    var p = byTo[String(a.recoveryEmail).toLowerCase()] || { sent: 0, today: 0 };
+    return { name: a.username, email: a.recoveryEmail, role: i === 0 ? 'Owner' : 'Admin', sent: p.sent, sentToday: p.today };
+  });
+  var remaining = MailApp.getRemainingDailyQuota();
+  return { ok: true, quota: { used: sentToday, remaining: remaining, limit: sentToday + remaining }, daily: { labels: labels, counts: counts }, accounts: accounts };
+}
+`;
+var RANGE_CODE = String.raw`var tzA = Session.getScriptTimeZone();
+  var isYmd = function (s) { return /^\d{4}-\d{2}-\d{2}$/.test(String(s || '')); };
+  var dayOf = function (iso) { var dt = new Date(iso); return isNaN(dt.getTime()) ? '' : Utilities.formatDate(dt, tzA, 'yyyy-MM-dd'); };
+  var trackingSince = '';
+  pageviews.forEach(function (p) { var k = dayOf(p.createdAt); if (k && (!trackingSince || k < trackingSince)) trackingSince = k; });
+  var ranged = isYmd(payload.from) && isYmd(payload.to);
+  var fromStr = ranged ? String(payload.from) : '', toStr = ranged ? String(payload.to) : '';
+  if (ranged && fromStr > toStr) { var swapTmp = fromStr; fromStr = toStr; toStr = swapTmp; }
+  if (ranged) {
+    var inRange = function (iso) { var k = dayOf(iso); return !!k && k >= fromStr && k <= toStr; };
+    pageviews = pageviews.filter(function (p) { return inRange(p.createdAt); });
+    events = events.filter(function (e) { return inRange(e.createdAt); });
+    contacts = contacts.filter(function (c) { return inRange(c.createdAt); });
+  }
+  var uniqueVisitors = {};`;
+var LOOP_CODE = String.raw`var spanDays = 14, endDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  if (ranged) {
+    endDay = new Date(toStr + 'T00:00:00');
+    spanDays = Math.round((endDay - new Date(fromStr + 'T00:00:00')) / 864e5) + 1;
+  }
+  var chartTruncated = spanDays > 90; if (chartTruncated) spanDays = 90;
+  for (var i = spanDays - 1; i >= 0; i--) {
+    var d = new Date(endDay.getFullYear(), endDay.getMonth(), endDay.getDate() - i);
+    days.push(`;
+function swap(name, find, repl, skipIf){return {name:name, apply:function(src){
+  if (src.indexOf(skipIf) !== -1) return {src:src, status:'skip'};
+  var re = rx(find), m = src.match(re);
+  if (!m) return {src:src, status:'miss'};
+  if (m.length > 1) return {src:src, status:'many', n:m.length};
+  return {src:src.replace(re, function(){return repl;}), status:'ok'};
+}};}
+var EDITS = [
+  swap('Allow the Team collection', String.raw`'Testimonials', 'FAQs'],`, String.raw`'Testimonials', 'FAQs', 'Team'],`, "'FAQs', 'Team'"),
+  swap('Team and EmailLog tabs create themselves', String.raw`var AUTO_SHEETS_ = { FAQs: ['id', 'question', 'answer', 'order', 'updatedAt'] };`,
+    String.raw`var AUTO_SHEETS_ = {
+  FAQs: ['id', 'question', 'answer', 'order', 'updatedAt'],
+  Team: ['id', 'name', 'role', 'linkedin', 'about', 'order', 'imageUrl', 'updatedAt'],
+  EmailLog: ['timestamp', 'to']
+};`, 'EmailLog:'),
+  swap('Action: publicTeam', String.raw`case 'publicContent': return jsonOut_(handlePublicContent_());`,
+    String.raw`case 'publicContent': return jsonOut_(handlePublicContent_());
+      case 'publicTeam': return jsonOut_(handlePublicTeam_());`, "'publicTeam'"),
+  swap('Action: emailUsage', String.raw`case 'configCheck': return jsonOut_(withSession_(payload, function (u) { return handleConfigCheck_(); }));`,
+    String.raw`case 'configCheck': return jsonOut_(withSession_(payload, function (u) { return handleConfigCheck_(); }));
+      case 'emailUsage': return jsonOut_(withSession_(payload, function (u) { return handleEmailUsage_(); }));`, "'emailUsage'"),
+  swap('Team fields in validateItem_', String.raw`FAQs: { question: 200, answer: 2000, order: 0 } };`,
+    String.raw`FAQs: { question: 200, answer: 2000, order: 0 },
+    Team: { name: 100, role: 120, linkedin: 300, about: 800, imageUrl: 500, order: 0 }
+  };`, 'Team: { name: 100'),
+  swap('LinkedIn link check', String.raw`if (clean.tag && ['Blog', 'Reel', ''].indexOf(clean.tag) === -1) {`,
+    String.raw`if (clean.linkedin && !/^https:\/\/([\w-]+\.)?linkedin\.com\//i.test(clean.linkedin)) {
+    throw new AppError_('E_BAD_INPUT', 'LinkedIn link must start with https://www.linkedin.com/');
+  }
+  if (clean.tag && ['Blog', 'Reel', ''].indexOf(clean.tag) === -1) {`, 'clean.linkedin'),
+  swap('8 new colour presets', String.raw`lavender: { name: 'Lavender', accent: '#AA8BE8', accent2: '#63C8D6' }`,
+    String.raw`lavender: { name: 'Lavender',      accent: '#AA8BE8', accent2: '#63C8D6' },
+  teal:     { name: 'Deep Teal',     accent: '#3AA6A0', accent2: '#63C8D6' },
+  amber:    { name: 'Warm Amber',    accent: '#E0A93E', accent2: '#63C8D6' },
+  coral:    { name: 'Coral',         accent: '#EE8272', accent2: '#63C8D6' },
+  sky:      { name: 'Sky',           accent: '#5BB5EE', accent2: '#63C8D6' },
+  lime:     { name: 'Fresh Lime',    accent: '#8FC05A', accent2: '#63C8D6' },
+  plum:     { name: 'Plum',          accent: '#B35FA8', accent2: '#63C8D6' },
+  sand:     { name: 'Desert Sand',   accent: '#C9A97A', accent2: '#63C8D6' },
+  slate:    { name: 'Slate',         accent: '#7C8DA6', accent2: '#63C8D6' }`, "slate:    {"),
+  {name:'Log every email sent (3 places)', apply:function(src){
+    if (src.indexOf('function sendMail_(') !== -1) return {src:src, status:'skip'};
+    var n = (src.match(/MailApp\.sendEmail\(/g) || []).length;
+    if (!n) return {src:src, status:'miss'};
+    return {src:src.replace(/MailApp\.sendEmail\(/g, 'sendMail_('), status:'ok', n:n};
+  }},
+  {name:'Add sendMail_, handlePublicTeam_, handleEmailUsage_', apply:function(src){
+    if (src.indexOf('function handleEmailUsage_') !== -1) return {src:src, status:'skip'};
+    return {src:src.replace(/\s*$/, '\n') + BLOCK, status:'ok'};
+  }},
+  swap('Analytics: date range filter', String.raw`var uniqueVisitors = {};`, RANGE_CODE, 'trackingSince'),
+  swap('Analytics: chart follows the chosen period', String.raw`for (var i = 13; i >= 0; i--) { var d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i); days.push(`, LOOP_CODE, 'spanDays'),
+  swap('Analytics: return the period info', String.raw`ok: true, totalPageViews: pageviews.length,`,
+    String.raw`ok: true,
+    rangeFrom: fromStr, rangeTo: toStr, trackingSince: trackingSince, chartTruncated: chartTruncated,
+    totalPageViews: pageviews.length,`, 'rangeFrom')
+];
+function applyAll(src){
+  src = String(src).replace(/\r\n/g, '\n');
+  var log = [];
+  EDITS.forEach(function(e){ var r = e.apply(src); src = r.src; log.push({name:e.name, status:r.status, n:r.n}); });
+  return {src:src, log:log};
+}
+</script>
+<script>
+var $=function(i){return document.getElementById(i)};
+$('go').onclick=function(){
+  var v=$('in').value; if(!v.trim()){alert('Paste your Code.gs first.');return}
+  var r=applyAll(v), ul=$('log'); ul.hidden=false;
+  ul.innerHTML=r.log.map(function(l){
+    var t={ok:'Applied',skip:'Already there, skipped',miss:'NOT FOUND. Your file differs here; send me that part',many:'Found in '+l.n+' places, left alone'}[l.status];
+    return '<li class="'+(l.status==='ok'||l.status==='skip'?'ok':'bad')+'">'+(l.status==='ok'||l.status==='skip'?'✓ ':'✕ ')+l.name+(l.n&&l.status==='ok'?' ('+l.n+')':'')+': '+t+'</li>'}).join('');
+  $('out').value=r.src;
+};
+$('copy').onclick=function(){var o=$('out');o.select();(navigator.clipboard?navigator.clipboard.writeText(o.value):Promise.reject()).catch(function(){document.execCommand('copy')});this.textContent='Copied';var b=this;setTimeout(function(){b.textContent='Copy'},1500)};
+$('dl').onclick=function(){var u=URL.createObjectURL(new Blob([$('out').value],{type:'text/plain'})),a=document.createElement('a');a.href=u;a.download='Code.gs';a.click();URL.revokeObjectURL(u)};
+</script></main></body></html>

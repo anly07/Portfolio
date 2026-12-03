@@ -926,6 +926,25 @@ async function renderEmail(){
     <div class="panel"><h3>Emails sent — last 14 days</h3>${d.labels.length ? lineChart(d.labels, d.counts) : '<p class="hint">No sends logged yet.</p>'}</div>
     <div class="panel"><h3>Admin accounts</h3><div class="list">${rows}</div></div>`;
 }
+function tabNoun(t){ return ({Team:"Team", Blog:"Blog post", FAQs:"FAQ", Testimonials:"Testimonial"})[t] || String(t).replace(/s$/, ""); }
+/* ---- Analytics period: dropdown presets + calendar dates ---- */
+const ANR = { preset: "14", from: "", to: "", since: "" };
+const ymd = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+function anaRange(){
+  const t = new Date(), end = new Date(t.getFullYear(), t.getMonth(), t.getDate()), p = ANR.preset;
+  if (p === "all") return { from: "2000-01-01", to: ymd(end) };
+  if (p === "custom") return (ANR.from && ANR.to) ? { from: ANR.from, to: ANR.to } : {};
+  if (p === "thisMonth") return { from: ymd(new Date(t.getFullYear(), t.getMonth(), 1)), to: ymd(end) };
+  if (p === "lastMonth") return { from: ymd(new Date(t.getFullYear(), t.getMonth() - 1, 1)), to: ymd(new Date(t.getFullYear(), t.getMonth(), 0)) };
+  const n = +p || 14; return { from: ymd(new Date(end.getFullYear(), end.getMonth(), end.getDate() - (n - 1))), to: ymd(end) };
+}
+function anaSetPreset(v){ ANR.preset = v; if (v !== "custom") { const r = anaRange(); ANR.from = v === "all" ? (ANR.since || "") : (r.from || ""); ANR.to = r.to || ""; } renderAnalytics(true); }
+function anaApplyCustom(){
+  const f = $("an-from").value, t = $("an-to").value;
+  if (!f || !t) { showToast("Pick both a start and an end date"); return; }
+  ANR.preset = "custom"; ANR.from = f <= t ? f : t; ANR.to = f <= t ? t : f; renderAnalytics(true);
+}
+{ const r0 = anaRange(); ANR.from = r0.from; ANR.to = r0.to; }
 function initials(s){const w=String(s||"").trim().split(/\s+/).filter(x=>/[A-Za-z0-9]/.test(x));return ((w[0]||"?").charAt(0)+(w[1]?w[1].charAt(0):"")).toUpperCase();}
 function showAnalyticsHelp(){
   let d=document.getElementById("an-help");
@@ -937,7 +956,8 @@ function showAnalyticsHelp(){
       +dt("Unique visitors")+dd("Distinct visitor IDs. The same person on another device, or after clearing browser data, can appear as a new visitor.")
       +dt("Avg. time on site")+dd("Total time recorded across visits divided by the number of visits, shown as minutes and seconds.")
       +dt("Enquiries received")+dd("Messages submitted through the contact form and saved to your sheet.")
-      +dt("Page views, last 14 days")+dd("Page views grouped by calendar day for the past two weeks.")
+      +dt("Period and calendar")+dd("The dropdown or the From and To dates set the period. It applies to every card and chart here. Pick a custom range to look back at any past tracking period.")
+      +dt("Page views per day")+dd("Page views grouped by calendar day inside the period.")
       +dt("Most-visited pages")+dd("Page views grouped by page address, highest first.")
       +dt("Homepage section engagement")+dd("How often each homepage section was scrolled into view.")
       +`</dl><div style="margin-top:20px;text-align:right"><button type="button" class="btn secondary" onclick="this.closest('dialog').close()">Close</button></div>`;
@@ -1029,7 +1049,8 @@ function barList(rows){
 async function renderAnalytics(showSkeleton){
   $("stats").innerHTML = "";
   if (showSkeleton) $("table-wrap").innerHTML = '<div class="skeleton"></div><div class="skeleton"></div>';
-  const [r, cfg] = await Promise.all([ api("analytics"), api("configCheck") ]);
+  const [r, cfg] = await Promise.all([ api("analytics", anaRange()), api("configCheck") ]);
+  if (r.ok && r.trackingSince) ANR.since = r.trackingSince;
   if (currentTab !== "Analytics") return;
   if (!r.ok) { $("table-wrap").innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
 
@@ -1051,8 +1072,18 @@ async function renderAnalytics(showSkeleton){
       </tbody></table></div></div>` : "";
 
   $("table-wrap").innerHTML = `
-    <div style="display:flex;justify-content:flex-end;margin-bottom:12px"><button type="button" class="btn secondary" onclick="showAnalyticsHelp()" aria-label="How these numbers are calculated"><svg class="i"><use href="#i-help"/></svg>How is this calculated?</button></div>
-    <div class="panel"><h3>Page views — last 14 days</h3>${lineChart(r.pageViewsByDay.labels, r.pageViewsByDay.counts)}</div>
+    <div class="panel" style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;margin-bottom:16px">
+      <label style="display:grid;gap:4px;font-size:13px;color:var(--muted)">Period
+        <select id="an-preset" onchange="anaSetPreset(this.value)" style="padding:9px 12px;border-radius:10px;border:1px solid var(--border);background:var(--surface-2);color:var(--text);font:inherit">${[["7","Last 7 days"],["14","Last 14 days"],["30","Last 30 days"],["90","Last 90 days"],["thisMonth","This month"],["lastMonth","Last month"],["all","All time"],["custom","Custom range"]].map(([v, l]) => `<option value="${v}" ${ANR.preset === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+      <label style="display:grid;gap:4px;font-size:13px;color:var(--muted)">From
+        <input type="date" id="an-from" value="${esc(ANR.from)}" min="${esc(ANR.since)}" max="${ymd(new Date())}" style="padding:9px 12px;border-radius:10px;border:1px solid var(--border);background:var(--surface-2);color:var(--text);font:inherit"></label>
+      <label style="display:grid;gap:4px;font-size:13px;color:var(--muted)">To
+        <input type="date" id="an-to" value="${esc(ANR.to)}" min="${esc(ANR.since)}" max="${ymd(new Date())}" style="padding:9px 12px;border-radius:10px;border:1px solid var(--border);background:var(--surface-2);color:var(--text);font:inherit"></label>
+      <button type="button" class="btn" onclick="anaApplyCustom()">Apply dates</button>
+      <span style="flex:1"></span>
+      <button type="button" class="btn secondary" onclick="showAnalyticsHelp()" aria-label="How these numbers are calculated"><svg class="i"><use href="#i-help"/></svg>How is this calculated?</button>
+    </div>
+    <div class="panel"><h3>Page views — ${r.rangeFrom ? esc(r.rangeFrom) + " to " + esc(r.rangeTo) : "last 14 days"}${r.chartTruncated ? " (chart shows the last 90 days)" : ""}</h3>${lineChart(r.pageViewsByDay.labels, r.pageViewsByDay.counts)}</div>
     <div class="grid2"><div class="panel"><h3>Most-visited pages</h3>${topPagesHtml}</div>${sectionHtml || configHtml}</div>
     ${sectionHtml ? `<div class="grid2">${configHtml}</div>` : ""}
     ${secHtml}`;
@@ -1101,7 +1132,7 @@ function buildForm(tab, item = {}){
 }
 function openAdd(){
   editingId = null;
-  $("modal-title").textContent = "Add " + currentTab.slice(0, -1);
+  $("modal-title").textContent = "Add " + tabNoun(currentTab);
   buildForm(currentTab, {});
   $("modal-backdrop").style.display = "flex";
 }
@@ -1109,7 +1140,7 @@ window.openEdit = function(id){
   const item = (cache[currentTab] || []).find(i => i.id === id);
   if (!item) return;
   editingId = id;
-  $("modal-title").textContent = "Edit " + currentTab.slice(0, -1);
+  $("modal-title").textContent = "Edit " + tabNoun(currentTab);
   buildForm(currentTab, item);
   $("modal-backdrop").style.display = "flex";
 };

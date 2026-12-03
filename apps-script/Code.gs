@@ -69,7 +69,7 @@ function CFG_() {
     HASH_ROUNDS: 2000,
     MAX_UPLOAD_BYTES: 5 * 1024 * 1024, // 5 MB
     ALLOWED_IMAGE_TYPES: ['image/png', 'image/jpeg', 'image/webp', 'image/gif'],
-    ALLOWED_COLLECTIONS: ['Projects', 'Designs', 'Tools', 'Blog', 'Testimonials', 'FAQs'],
+    ALLOWED_COLLECTIONS: ['Projects', 'Designs', 'Tools', 'Blog', 'Testimonials', 'FAQs', 'Team'],
     // Where contact-form mail is sent. Set as a script property so it never
     // needs to appear in any file that ships to the browser.
     CONTACT_EMAIL: p.getProperty('CONTACT_EMAIL') || 'PUT_YOUR_EMAIL_IN_SCRIPT_PROPERTIES',
@@ -80,7 +80,11 @@ function CFG_() {
   return MEMO_.cfg;
 }
 
-var AUTO_SHEETS_ = { FAQs: ['id', 'question', 'answer', 'order', 'updatedAt'] };
+var AUTO_SHEETS_ = {
+  FAQs: ['id', 'question', 'answer', 'order', 'updatedAt'],
+  Team: ['id', 'name', 'role', 'linkedin', 'about', 'order', 'imageUrl', 'updatedAt'],
+  EmailLog: ['timestamp', 'to']
+};
 function ss_() { if (!MEMO_.ss) MEMO_.ss = SpreadsheetApp.openById(CFG_().SHEET_ID); return MEMO_.ss; }
 function sheet_(name) {
   if (MEMO_.sheets[name]) return MEMO_.sheets[name];
@@ -279,6 +283,7 @@ function doPost(e) {
       case 'publicTestimonials': return jsonOut_(handlePublicTestimonials_());
       case 'publicStats': return jsonOut_(handlePublicStats_());
       case 'publicContent': return jsonOut_(handlePublicContent_());
+      case 'publicTeam': return jsonOut_(handlePublicTeam_());
       case 'publicSettings': return jsonOut_(handlePublicSettings_());
       case 'track': return jsonOut_(handleTrack_(payload));
       case 'setupStatus': return jsonOut_(handleSetupStatus_());
@@ -296,6 +301,7 @@ function doPost(e) {
       case 'uploadImage': return jsonOut_(withSession_(payload, function (u) { return uploadImage_(payload, u); }));
       case 'analytics': return jsonOut_(withSession_(payload, function (u) { return handleAnalytics_(payload); }));
       case 'configCheck': return jsonOut_(withSession_(payload, function (u) { return handleConfigCheck_(); }));
+      case 'emailUsage': return jsonOut_(withSession_(payload, function (u) { return handleEmailUsage_(); }));
       case 'updateSettings': return jsonOut_(withSession_(payload, function (u) { return handleUpdateSettings_(payload, u); }));
       default: throw new AppError_('E_UNKNOWN_ACTION', 'Unknown action');
     }
@@ -429,7 +435,7 @@ function handleCreateAccount_(payload) {
   // Courtesy notification only — account creation does not wait on this
   // succeeding, and it is never used to gate or verify anything.
   try {
-    MailApp.sendEmail({
+    sendMail_({
       to: recoveryEmail,
       subject: 'Your portfolio admin account was created',
       body: 'An admin account ("' + username + '") was just created for your portfolio site.\n\n' +
@@ -464,7 +470,7 @@ function handleForgotPassword_(payload) {
   if (row && row.recoveryEmail) {
     var code = ('000000' + Math.floor(Math.random() * 1000000)).slice(-6);
     CacheService.getScriptCache().put('reset_' + ticket, username + '|' + code, 600); // 10 min
-    MailApp.sendEmail({
+    sendMail_({
       to: row.recoveryEmail,
       subject: 'Portfolio admin — password reset code',
       body: 'Your password reset code is: ' + code + '\n\nThis code expires in 10 minutes. ' +
@@ -790,7 +796,8 @@ function validateItem_(collection, item) {
     Tools: { name: 100, icon: 500, url: 500, order: 0, desc: 200, category: 60 },
     Blog: { title: 200, excerpt: 2000, url: 500, date: 40, tag: 20, imageUrl: 500, readTime: 20, category: 60, keyTakeaway: 600 },
     Testimonials: { name: 100, rating: 0, feedback: 2000, approved: 0, role: 100 },
-    FAQs: { question: 200, answer: 2000, order: 0 }
+    FAQs: { question: 200, answer: 2000, order: 0 },
+    Team: { name: 100, role: 120, linkedin: 300, about: 800, imageUrl: 500, order: 0 }
   };
   var spec = rules[collection];
   var clean = {};
@@ -811,6 +818,9 @@ function validateItem_(collection, item) {
   ['url', 'githubUrl'].forEach(function (f) {
     if (clean[f] && !/^https?:\/\//i.test(clean[f])) throw new AppError_('E_BAD_INPUT', 'Links must start with http:// or https://');
   });
+  if (clean.linkedin && !/^https:\/\/([\w-]+\.)?linkedin\.com\//i.test(clean.linkedin)) {
+    throw new AppError_('E_BAD_INPUT', 'LinkedIn link must start with https://www.linkedin.com/');
+  }
   if (clean.tag && ['Blog', 'Reel', ''].indexOf(clean.tag) === -1) {
     throw new AppError_('E_BAD_INPUT', 'Invalid tag');
   }
@@ -899,7 +909,7 @@ function handleContact_(payload) {
   if (to && to.indexOf('PUT_YOUR_EMAIL') === -1) {
     // Sent from your own authorized Google account — no password/app-password
     // ever needs to be stored anywhere for this to work.
-    MailApp.sendEmail({
+    sendMail_({
       to: to,
       replyTo: email,
       subject: '[Portfolio contact] ' + subject,
@@ -1027,7 +1037,15 @@ var ACCENT_PRESETS = {
   peach:    { name: 'Sunset Peach',  accent: '#E6A17D', accent2: '#63C8D6' },
   cyan:     { name: 'Cyber Cyan',    accent: '#49BFCB', accent2: '#8581EF' },   // secondary swapped so it never matches the accent
   indigo:   { name: 'Soft Indigo',   accent: '#7188DB', accent2: '#63C8D6' },
-  lavender: { name: 'Lavender',      accent: '#AA8BE8', accent2: '#63C8D6' }
+  lavender: { name: 'Lavender',      accent: '#AA8BE8', accent2: '#63C8D6' },
+  teal:     { name: 'Deep Teal',     accent: '#3AA6A0', accent2: '#63C8D6' },
+  amber:    { name: 'Warm Amber',    accent: '#E0A93E', accent2: '#63C8D6' },
+  coral:    { name: 'Coral',         accent: '#EE8272', accent2: '#63C8D6' },
+  sky:      { name: 'Sky',           accent: '#5BB5EE', accent2: '#63C8D6' },
+  lime:     { name: 'Fresh Lime',    accent: '#8FC05A', accent2: '#63C8D6' },
+  plum:     { name: 'Plum',          accent: '#B35FA8', accent2: '#63C8D6' },
+  sand:     { name: 'Desert Sand',   accent: '#C9A97A', accent2: '#63C8D6' },
+  slate:    { name: 'Slate',         accent: '#7C8DA6', accent2: '#63C8D6' }
 };
 // Keys saved by the previous 5-colour version of this panel keep working.
 var LEGACY_PRESET_ALIASES = { sunset: 'peach', forest: 'mint', berry: 'rose' };
@@ -1100,6 +1118,20 @@ function handleAnalytics_(payload) {
   var events = sheetToObjects_(sheet_('Events'));
   var contacts = sheetToObjects_(sheet_('Contacts'));
 
+  var tzA = Session.getScriptTimeZone();
+  var isYmd = function (s) { return /^\d{4}-\d{2}-\d{2}$/.test(String(s || '')); };
+  var dayOf = function (iso) { var dt = new Date(iso); return isNaN(dt.getTime()) ? '' : Utilities.formatDate(dt, tzA, 'yyyy-MM-dd'); };
+  var trackingSince = '';
+  pageviews.forEach(function (p) { var k = dayOf(p.createdAt); if (k && (!trackingSince || k < trackingSince)) trackingSince = k; });
+  var ranged = isYmd(payload.from) && isYmd(payload.to);
+  var fromStr = ranged ? String(payload.from) : '', toStr = ranged ? String(payload.to) : '';
+  if (ranged && fromStr > toStr) { var swapTmp = fromStr; fromStr = toStr; toStr = swapTmp; }
+  if (ranged) {
+    var inRange = function (iso) { var k = dayOf(iso); return !!k && k >= fromStr && k <= toStr; };
+    pageviews = pageviews.filter(function (p) { return inRange(p.createdAt); });
+    events = events.filter(function (e) { return inRange(e.createdAt); });
+    contacts = contacts.filter(function (c) { return inRange(c.createdAt); });
+  }
   var uniqueVisitors = {};
   pageviews.forEach(function (p) { uniqueVisitors[p.anonId] = true; });
 
@@ -1112,8 +1144,14 @@ function handleAnalytics_(payload) {
   // Page views per day for the last 14 days (oldest first).
   var days = [];
   var now = new Date();
-  for (var i = 13; i >= 0; i--) {
-    var d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+  var spanDays = 14, endDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  if (ranged) {
+    endDay = new Date(toStr + 'T00:00:00');
+    spanDays = Math.round((endDay - new Date(fromStr + 'T00:00:00')) / 864e5) + 1;
+  }
+  var chartTruncated = spanDays > 90; if (chartTruncated) spanDays = 90;
+  for (var i = spanDays - 1; i >= 0; i--) {
+    var d = new Date(endDay.getFullYear(), endDay.getMonth(), endDay.getDate() - i);
     days.push({ key: Utilities.formatDate(d, Session.getScriptTimeZone(), 'yyyy-MM-dd'), label: Utilities.formatDate(d, Session.getScriptTimeZone(), 'd MMM'), count: 0 });
   }
   pageviews.forEach(function (p) {
@@ -1150,6 +1188,7 @@ function handleAnalytics_(payload) {
 
   return {
     ok: true,
+    rangeFrom: fromStr, rangeTo: toStr, trackingSince: trackingSince, chartTruncated: chartTruncated,
     totalPageViews: pageviews.length,
     uniqueVisitors: Object.keys(uniqueVisitors).length,
     avgDurationSeconds: avgDurationSeconds,
@@ -1429,4 +1468,49 @@ function sanitizeStr_(val, maxLen) {
 function audit_(actor, action, detail) {
   try { sheet_('AuditLog').appendRow([new Date().toISOString(), actor, action, detail]); }
   catch (e) { /* never let audit logging break the request */ }
+}
+
+// ===== Added by patch: email log, public team, email usage =====
+// Sends the mail, then records it so the admin's Email & Usage tab can count it.
+function sendMail_(opts) {
+  MailApp.sendEmail(opts);
+  try { sheet_('EmailLog').appendRow([new Date().toISOString(), String(opts.to || '')]); }
+  catch (e) { /* logging must never block an email */ }
+}
+
+// Public: the Team section on the homepage.
+function handlePublicTeam_() {
+  try {
+    var team = sortByOrder_(sheetToObjects_(sheet_('Team')))
+      .filter(function (m) { return m.name; })
+      .map(function (m) { return { name: m.name, role: m.role || '', linkedin: m.linkedin || '', about: m.about || '', imageUrl: m.imageUrl || '' }; });
+    return { ok: true, team: team };
+  } catch (e) { return { ok: true, team: [] }; }
+}
+
+// Admin only: email counts, today's quota and the account list.
+// An account's count is mail sent to its recovery email.
+function handleEmailUsage_() {
+  var tz = Session.getScriptTimeZone(), now = new Date();
+  var dayKey = function (d) { return Utilities.formatDate(new Date(d), tz, 'yyyy-MM-dd'); };
+  var today = dayKey(now), cutoff = now.getTime() - 30 * 864e5;
+  var byTo = {}, byDay = {}, sentToday = 0;
+  sheetToObjects_(sheet_('EmailLog')).forEach(function (r) {
+    var t = new Date(r.timestamp).getTime(); if (!t || t < cutoff) return;
+    var to = String(r.to).toLowerCase(), k = dayKey(t);
+    byTo[to] = byTo[to] || { sent: 0, today: 0 }; byTo[to].sent++;
+    byDay[k] = (byDay[k] || 0) + 1;
+    if (k === today) { byTo[to].today++; sentToday++; }
+  });
+  var labels = [], counts = [];
+  for (var i = 13; i >= 0; i--) {
+    var d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+    labels.push(Utilities.formatDate(d, tz, 'd MMM')); counts.push(byDay[dayKey(d)] || 0);
+  }
+  var accounts = sheetToObjects_(sheet_('Admin')).filter(function (a) { return a.username; }).map(function (a, i) {
+    var p = byTo[String(a.recoveryEmail).toLowerCase()] || { sent: 0, today: 0 };
+    return { name: a.username, email: a.recoveryEmail, role: i === 0 ? 'Owner' : 'Admin', sent: p.sent, sentToday: p.today };
+  });
+  var remaining = MailApp.getRemainingDailyQuota();
+  return { ok: true, quota: { used: sentToday, remaining: remaining, limit: sentToday + remaining }, daily: { labels: labels, counts: counts }, accounts: accounts };
 }
