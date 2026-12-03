@@ -124,6 +124,17 @@
   ]
 }
 </script>
+<style id="faq-split-css">
+.faq-split{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(28px,5vw,72px);align-items:start}
+.faq-intro{position:sticky;top:104px}
+.faq-intro .btn{margin-top:22px}
+.faq-quote{margin:20px 0 14px;padding-left:16px;border-left:3px solid var(--accent);font-size:clamp(1.15rem,2vw,1.4rem);line-height:1.4;font-weight:600}
+.faq-split .faq-grid{display:grid;grid-template-columns:1fr;gap:12px}
+.js .faq-split .faq-item{opacity:0;transform:translateX(36px);transition:opacity .6s ease,transform .6s ease;transition-delay:calc(var(--n,0)*70ms)}
+.js .faq-split .faq-item.in{opacity:1;transform:none}
+@media(max-width:860px){.faq-split{grid-template-columns:1fr}.faq-intro{position:static}.js .faq-split .faq-item{transform:translateY(24px)}}
+@media(prefers-reduced-motion:reduce){.js .faq-split .faq-item{opacity:1;transform:none;transition:none}}
+</style>
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
@@ -269,6 +280,19 @@
 </section>
 
 <!-- ============================== PROJECTS ============================== -->
+<section id="team" class="section" aria-labelledby="team-title" hidden>
+  <div class="wrap">
+    <div class="section-head reveal">
+      <div>
+        <p class="kicker">Team</p>
+        <h2 class="display" id="team-title">The people behind the work</h2>
+      </div>
+      <p>The designers and developers I build with.</p>
+    </div>
+    <div class="team-grid" id="team-grid"></div>
+  </div>
+</section>
+
 <section id="projects" class="section" aria-labelledby="projects-title">
   <div class="wrap">
     <div class="section-head reveal">
@@ -341,14 +365,14 @@
 
 <!-- ================================= FAQ ================================ -->
 <section id="faq" class="section" aria-labelledby="faq-title">
-  <div class="wrap">
-    <div class="section-head reveal">
-      <div>
-        <p class="kicker">FAQ</p>
-        <h2 class="display" id="faq-title">Frequently asked questions</h2>
-      </div>
-      <p>Straight answers about design, front-end development, dashboards and working together.</p>
-    </div>
+  <div class="wrap faq-split">
+    <aside class="faq-intro reveal">
+      <p class="kicker">FAQ</p>
+      <h2 class="display" id="faq-title">Frequently asked questions</h2>
+      <blockquote class="faq-quote">Good design answers the question before it is asked.</blockquote>
+      <p>Straight answers about design, front-end development, dashboards and working together. Can't find yours? Ask me directly.</p>
+      <a href="#contact" data-contact-tab="contact" class="btn btn-primary">Ask me a question</a>
+    </aside>
     <div class="faq-grid" id="faq-grid">
       <details class="faq-item" open>
         <summary><h3>What services do you offer as a product designer and front-end developer?</h3><span class="faq-ico" aria-hidden="true"></span></summary>
@@ -576,5 +600,11 @@
 <!-- <noscript><p class="noscript">This portfolio loads its projects and designs with JavaScript. You can still reach me at <a href="mailto:hello@ainsleyc.dev">hello@ainsleyc.dev</a>.</p></noscript> -->
 
 <script src="js/main.js" defer></script>
+<script>
+(function(){var g=document.getElementById('faq-grid');if(!g)return;
+var io='IntersectionObserver' in window?new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}})},{threshold:.15,rootMargin:'0px 0px -6% 0px'}):null;
+function go(){[].forEach.call(g.querySelectorAll('.faq-item:not([data-a])'),function(el,i){el.dataset.a=1;el.style.setProperty('--n',i%6);io?io.observe(el):el.classList.add('in')})}
+go();new MutationObserver(go).observe(g,{childList:true});})();
+</script>
 </body>
 </html>

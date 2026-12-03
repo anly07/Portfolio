@@ -262,6 +262,7 @@
   <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
   <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
   <symbol id="i-pen" viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></symbol>
+  <symbol id="i-team" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><circle cx="17" cy="9" r="2.4"/><path d="M16.5 14.6c2.7.2 4.5 2 4.5 4.9"/></symbol>
   <symbol id="i-palette" viewBox="0 0 24 24"><circle cx="13.5" cy="6.5" r="1"/><circle cx="17.5" cy="10.5" r="1"/><circle cx="8.5" cy="7.5" r="1"/><circle cx="6.5" cy="12.5" r="1"/><path d="M12 22a10 10 0 1 1 10-10c0 2.8-2 3-4 3h-2a2 2 0 0 0-1 3.7c.6.4 0 3.3-3 3.3z"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></symbol>
   <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3 2.7 5.8 6.3.7-4.7 4.3 1.3 6.2L12 16.9 6.4 20l1.3-6.2L3 9.5l6.3-.7z"/></symbol>
@@ -383,6 +384,8 @@
         <button data-tab="Blog"><svg class="i"><use href="#i-blog"/></svg>Blog</button>
         <button data-tab="FAQs"><svg class="i"><use href="#i-help"/></svg>FAQs</button>
         <button data-tab="Testimonials"><svg class="i"><use href="#i-chat"/></svg>Testimonials</button>
+        <button data-tab="Team"><svg class="i"><use href="#i-team"/></svg>Team</button>
+        <button data-tab="Email"><svg class="i"><use href="#i-mail"/></svg>Email &amp; Usage</button>
         <button data-tab="Analytics"><svg class="i"><use href="#i-chart"/></svg>Analytics</button>
         <button data-tab="Settings"><svg class="i"><use href="#i-gear"/></svg>Settings</button>
       </nav>
@@ -527,7 +530,7 @@ function showDashboardView(){
 // After sign-in, quietly load every other collection in parallel so tab
 // switches are instant (instead of one network round-trip per tab click).
 function prefetchAll(){
-  ["Designs","Tools","Blog","FAQs","Testimonials"].forEach(t => {
+  ["Designs","Tools","Blog","FAQs","Testimonials","Team"].forEach(t => {
     api("list", { collection: t }).then(r => { if (r.ok) { cache[t] = r.items; if (currentTab === t) renderTable(t, r.items); renderStats(); } });
   });
 }
@@ -724,12 +727,13 @@ const FIELD_SPECS = {
   Tools: [ {key:"name",label:"Name",type:"text"}, {key:"category",label:"Category (e.g. Design, Utility)",type:"text"}, {key:"desc",label:"Short description",type:"text"}, {key:"icon",label:"Icon: an emoji, or an https image URL",type:"text"}, {key:"url",label:"URL",type:"text"}, {key:"order",label:"Sort order",type:"number"} ],
   Blog: [ {key:"title",label:"Title",type:"text"}, {key:"tag",label:"Type",type:"select",options:["Blog","Reel"]}, {key:"category",label:"Category",type:"text"}, {key:"excerpt",label:"Excerpt",type:"textarea"}, {key:"url",label:"URL",type:"text"}, {key:"date",label:"Date (e.g. 2026-10-02)",type:"text"}, {key:"readTime",label:"Reading time (e.g. 5 min)",type:"text"}, {key:"keyTakeaway",label:"Key takeaway (shown in the footer of the post card)",type:"textarea"}, {key:"image",label:"Thumbnail image",type:"image"} ],
   FAQs: [ {key:"question",label:"Question",type:"text"}, {key:"answer",label:"Answer (plain text, up to ~2000 characters)",type:"textarea"}, {key:"order",label:"Sort order (1 = first)",type:"number"} ],
+  Team: [ {key:"name",label:"Name",type:"text"}, {key:"role",label:"Designation / role",type:"text"}, {key:"linkedin",label:"LinkedIn URL (https://www.linkedin.com/in/…)",type:"text"}, {key:"about",label:"About",type:"textarea"}, {key:"order",label:"Sort order (1 = first)",type:"number"}, {key:"image",label:"Photo (leave empty to show initials)",type:"image"} ],
   Testimonials: [ {key:"name",label:"Name",type:"text"}, {key:"role",label:"Designation / company (optional)",type:"text"}, {key:"rating",label:"Rating (1-5)",type:"number"}, {key:"feedback",label:"Feedback",type:"textarea"}, {key:"approved",label:"Show on site",type:"select",options:["TRUE","FALSE"]} ]
 };
 
 const TAB_SUB = {
   Projects: "Product builds shown in the Projects carousel.", Designs: "Pieces shown in the Designs carousel.", Tools: "Tools and resources listed on your site.",
-  Blog: "Posts and reels shown in the Blog section.", FAQs: "Questions shown above “What people say”. Also published as FAQ rich-result data for Google.", Testimonials: "Review and publish visitor feedback.", Analytics: "Traffic and engagement at a glance.", Settings: "Appearance and personalisation of the public site."
+  Blog: "Posts and reels shown in the Blog section.", FAQs: "Questions shown above “What people say”. Also published as FAQ rich-result data for Google.", Testimonials: "Review and publish visitor feedback.", Team: "People shown in the Team section. Reorder with the arrows. No photo shows initials.", Email: "Emails sent, today's quota and every admin account.", Analytics: "Traffic and engagement at a glance.", Settings: "Appearance and personalisation of the public site."
 };
 document.querySelectorAll("#tabs button").forEach(b => b.addEventListener("click", () => loadTab(b.dataset.tab)));
 async function doLogout(){ const t = token; token = null; clearTimeout(idleTimer); cache = {}; showLoginView(); init(); if (t) { try { await fetch(APPS_SCRIPT_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "logout", payload: { token: t } }), keepalive: true }); } catch (e) {} } }
@@ -742,15 +746,16 @@ $("add-btn").addEventListener("click", openAdd);
 
 async function loadTab(tab){
   currentTab = tab;
-  $("tab-title").textContent = tab;
+  $("tab-title").textContent = tab === "Email" ? "Email & Usage" : tab;
   $("tab-sub").textContent = TAB_SUB[tab] || "";
   document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
-  const isData = !(tab === "Analytics" || tab === "Settings");
+  const isData = !(tab === "Analytics" || tab === "Settings" || tab === "Email");
   $("add-btn").style.display = isData ? "inline-flex" : "none";
   $("search-wrap").style.display = isData ? "block" : "none";
   $("list-search").value = "";
   document.querySelector("#tabs button.active").scrollIntoView && document.querySelector("#tabs button.active").scrollIntoView({ block: "nearest", inline: "center" });
 
+  if (tab === "Email") { renderEmail(); return; }
   if (tab === "Analytics") { renderAnalytics(true); return; }
   if (tab === "Settings") { renderSettings(); return; }
 
@@ -774,7 +779,11 @@ const FALLBACK_PRESETS = {
   violet:{name:'Aurora Violet',accent:'#8581EF',accent2:'#63C8D6'}, ocean:{name:'Ocean Blue',accent:'#579CEB',accent2:'#63C8D6'},
   mint:{name:'Mint Green',accent:'#50B99A',accent2:'#63C8D6'}, rose:{name:'Rose Pink',accent:'#E18BAF',accent2:'#63C8D6'},
   peach:{name:'Sunset Peach',accent:'#E6A17D',accent2:'#63C8D6'}, cyan:{name:'Cyber Cyan',accent:'#49BFCB',accent2:'#8581EF'},
-  indigo:{name:'Soft Indigo',accent:'#7188DB',accent2:'#63C8D6'}, lavender:{name:'Lavender',accent:'#AA8BE8',accent2:'#63C8D6'}
+  indigo:{name:'Soft Indigo',accent:'#7188DB',accent2:'#63C8D6'}, lavender:{name:'Lavender',accent:'#AA8BE8',accent2:'#63C8D6'},
+  teal:{name:'Deep Teal',accent:'#3AA6A0',accent2:'#63C8D6'}, amber:{name:'Warm Amber',accent:'#E0A93E',accent2:'#63C8D6'},
+  coral:{name:'Coral',accent:'#EE8272',accent2:'#63C8D6'}, sky:{name:'Sky',accent:'#5BB5EE',accent2:'#63C8D6'},
+  lime:{name:'Fresh Lime',accent:'#8FC05A',accent2:'#63C8D6'}, plum:{name:'Plum',accent:'#B35FA8',accent2:'#63C8D6'},
+  sand:{name:'Desert Sand',accent:'#C9A97A',accent2:'#63C8D6'}, slate:{name:'Slate',accent:'#7C8DA6',accent2:'#63C8D6'}
 };
 function inkFor(hex){
   const n = parseInt(hex.slice(1), 16);
@@ -792,7 +801,7 @@ async function renderSettings(){
   // Merge with the built-in list and drop anything unusable, so the colour options always render
   // (an out-of-date backend can send a different/partial list).
   const meta = Object.assign({}, FALLBACK_PRESETS, r.presetMeta || {});
-  let keys = ((r.presetMeta && r.presets && r.presets.length) ? r.presets : Object.keys(FALLBACK_PRESETS)).filter(k => meta[k] && /^#[0-9a-fA-F]{6}$/.test(meta[k].accent || ""));
+  let keys = [...new Set(((r.presetMeta && r.presets && r.presets.length) ? r.presets : []).concat(Object.keys(FALLBACK_PRESETS)))].filter(k => meta[k] && /^#[0-9a-fA-F]{6}$/.test(meta[k].accent || ""));
   if (!keys.length) keys = Object.keys(FALLBACK_PRESETS);
   keys.forEach(k => { if (!meta[k].name) meta[k].name = k; if (!/^#[0-9a-fA-F]{6}$/.test(meta[k].accent2 || '')) meta[k].accent2 = meta[k].accent; });
   const defaults = r.defaults || { accentPreset:'violet', themeMode:'system' };
@@ -895,7 +904,48 @@ async function seedFaqs(){
   if (r.ok) { cache.FAQs = r.items; renderTable("FAQs", r.items); renderStats(); }
   showToast("6 starter FAQs added — edit them any time");
 }
+async function moveTeam(id, d){
+  const L = (cache.Team || []).slice().sort((x, y) => (+x.order || 999) - (+y.order || 999));
+  const i = L.findIndex(x => x.id === id), j = i + d; if (i < 0 || j < 0 || j >= L.length) return;
+  [L[i], L[j]] = [L[j], L[i]];
+  const keys = FIELD_SPECS.Team.map(f => f.key === "image" ? "imageUrl" : f.key);
+  await Promise.all(L.map((m, k) => (+m.order === k + 1) ? null : api("update", { collection: "Team", id: m.id, item: Object.assign(Object.fromEntries(keys.map(key => [key, m[key] ?? ""])), { order: k + 1 }) })));
+  const lr = await api("list", { collection: "Team" });
+  if (lr.ok) { cache.Team = lr.items; if (currentTab === "Team") renderTable("Team", lr.items); } else showToast(lr.error || "Could not reorder");
+}
+async function renderEmail(){
+  $("stats").innerHTML = ""; $("table-wrap").innerHTML = '<div class="skeleton"></div><div class="skeleton"></div>';
+  const r = await api("emailUsage");
+  if (currentTab !== "Email") return;
+  if (!r.ok) { $("table-wrap").innerHTML = `<div class="empty">${esc(r.error || "Email usage is not available yet.")}<br><br>Add the <b>emailUsage</b> action from backend-additions.gs to Code.gs and deploy a new version.</div>`; return; }
+  const q = r.quota || {}, used = +q.used || 0, rem = +q.remaining || 0, lim = +q.limit || used + rem, accts = r.accounts || [], d = r.daily || { labels: [], counts: [] };
+  const tot = accts.reduce((s, x) => s + (+x.sent || 0), 0), pct = lim ? Math.min(100, Math.round(used / lim * 100)) : 0;
+  $("stats").innerHTML = statCard("mail", used, "Sent today", 0) + statCard("eye", rem, "Remaining today", 1) + statCard("chart", lim, "Daily limit", 2) + statCard("chat", tot, "Sent, last 30 days", 3);
+  const rows = accts.map(x => `<div class="row-item"><div class="thumb">${esc(initials(x.name || x.email))}</div><div class="row-main"><div class="row-title">${esc(x.name || x.email)}</div><div class="row-sub">${esc(x.email || "")}</div><div class="row-meta"><span class="chip">${esc(x.role || "Admin")}</span><span class="chip">${+x.sent || 0} sent (30 days)</span><span class="chip">${+x.sentToday || 0} today</span></div></div></div>`).join("") || '<p class="hint">No accounts found.</p>';
+  $("table-wrap").innerHTML = `<div class="panel"><h3>Today's email quota ${rem <= 0 ? '<span class="badge hidden">Exhausted</span>' : ""}</h3><div style="height:10px;border-radius:99px;background:var(--surface-2);overflow:hidden;margin:10px 0 6px"><div style="width:${pct}%;height:100%;background:var(--accent)"></div></div><p class="hint" style="margin:0">${used} used · ${rem} remaining of ${lim}. Used is emails sent today. Remaining is what Google still lets the script send until the limit resets.</p></div>
+    <div class="panel"><h3>Emails sent — last 14 days</h3>${d.labels.length ? lineChart(d.labels, d.counts) : '<p class="hint">No sends logged yet.</p>'}</div>
+    <div class="panel"><h3>Admin accounts</h3><div class="list">${rows}</div></div>`;
+}
+function initials(s){const w=String(s||"").trim().split(/\s+/).filter(x=>/[A-Za-z0-9]/.test(x));return ((w[0]||"?").charAt(0)+(w[1]?w[1].charAt(0):"")).toUpperCase();}
+function showAnalyticsHelp(){
+  let d=document.getElementById("an-help");
+  if(!d){d=document.createElement("dialog");d.id="an-help";
+    d.style.cssText="max-width:580px;width:92%;border:1px solid var(--border);border-radius:18px;background:var(--card);color:var(--text);padding:24px;";
+    const dt=t=>`<dt style="font-weight:700;margin-top:14px">${t}</dt>`, dd=t=>`<dd style="margin:3px 0 0;color:var(--muted)">${t}</dd>`;
+    d.innerHTML=`<h3 style="margin:0 0 4px">How these numbers are calculated</h3><p style="margin:0;color:var(--muted);font-size:13px">Read straight from the tracking data saved by your site.</p><dl style="margin:0">`
+      +dt("Total page views")+dd("One count each time a page finishes loading. Reloads and repeat visits all count, so it is never lower than unique visitors.")
+      +dt("Unique visitors")+dd("Distinct visitor IDs. The same person on another device, or after clearing browser data, can appear as a new visitor.")
+      +dt("Avg. time on site")+dd("Total time recorded across visits divided by the number of visits, shown as minutes and seconds.")
+      +dt("Enquiries received")+dd("Messages submitted through the contact form and saved to your sheet.")
+      +dt("Page views, last 14 days")+dd("Page views grouped by calendar day for the past two weeks.")
+      +dt("Most-visited pages")+dd("Page views grouped by page address, highest first.")
+      +dt("Homepage section engagement")+dd("How often each homepage section was scrolled into view.")
+      +`</dl><div style="margin-top:20px;text-align:right"><button type="button" class="btn secondary" onclick="this.closest('dialog').close()">Close</button></div>`;
+    document.body.appendChild(d);d.addEventListener("click",e=>{if(e.target===d)d.close()});}
+  d.showModal();
+}
 function renderTable(tab, items){
+  if (tab === "Team") items = items.slice().sort((x, y) => (+x.order || 999) - (+y.order || 999));
   const q = ($("list-search").value || "").trim().toLowerCase();
   if (!items.length) {
     $("table-wrap").innerHTML = tab === "FAQs"
@@ -909,8 +959,8 @@ function renderTable(tab, items){
   $("table-wrap").innerHTML = '<div class="list">' + rows.map((it, i) => {
     const title = it.title || it.name || it.question || "Untitled";
     const img = /^https:\/\//i.test(it.imageUrl || "") ? `<img src="${esc(driveThumb(it.imageUrl, 200))}" alt="" loading="lazy" decoding="async" onerror="${IMG_FALLBACK}" />` : "";
-    const thumb = `<div class="thumb">${img}${img ? "" : (tab === "FAQs" ? "?" : esc(String(title).trim().charAt(0).toUpperCase()))}</div>`;
-    const sub = tab === "Testimonials" ? (it.feedback || "") : (it.desc || it.excerpt || it.answer || it.category || it.url || "");
+    const thumb = `<div class="thumb">${img}${img ? "" : (tab === "FAQs" ? "?" : esc(initials(title)))}</div>`;
+    const sub = tab === "Team" ? (it.role || "") : tab === "Testimonials" ? (it.feedback || "") : (it.desc || it.excerpt || it.answer || it.category || it.url || "");
     const meta = [];
     if (it.status) meta.push(`<span class="badge ${esc(it.status)}">${esc(it.status)}</span>`);
     if (tab === "Testimonials") {
@@ -926,14 +976,15 @@ function renderTable(tab, items){
     return `<div class="row-item" style="animation-delay:${Math.min(i, 8) * 35}ms">
       ${thumb}
       <div class="row-main"><div class="row-title">${esc(title)}</div>${sub ? `<div class="row-sub">${esc(sub)}</div>` : ""}<div class="row-meta">${meta.join("")}</div></div>
-      <div class="row-actions"><button type="button" onclick="openEdit('${id}')" aria-label="Edit ${esc(title)}">${ICO("edit")}<span class="lbl">Edit</span></button><button type="button" class="del" onclick="removeItem('${id}')" aria-label="Delete ${esc(title)}">${ICO("trash")}<span class="lbl">Delete</span></button></div>
+      <div class="row-actions">${tab === "Team" ? `<button type="button" onclick="moveTeam('${id}',-1)" aria-label="Move up">↑</button><button type="button" onclick="moveTeam('${id}',1)" aria-label="Move down">↓</button>` : ""}<button type="button" onclick="openEdit('${id}')" aria-label="Edit ${esc(title)}">${ICO("edit")}<span class="lbl">Edit</span></button><button type="button" class="del" onclick="removeItem('${id}')" aria-label="Delete ${esc(title)}">${ICO("trash")}<span class="lbl">Delete</span></button></div>
     </div>`;
   }).join("") + "</div>";
 }
 
 const statCard = (icon, num, lbl, i) => `<div class="stat" style="animation-delay:${i * 50}ms"><div class="ico">${ICO(icon)}</div><div><div class="num">${num}</div><div class="lbl">${lbl}</div></div></div>`;
 function renderStats(){
-  if (currentTab === "Analytics" || currentTab === "Settings") return;
+  if (currentTab === "Analytics" || currentTab === "Settings" || currentTab === "Email") return;
+  if (currentTab === "Team") { $("stats").innerHTML = statCard("chat", cache.Team ? cache.Team.length : "…", "Team members on your site", 0); return; }
   if (currentTab === "FAQs") {
     const n = cache.FAQs ? cache.FAQs.length : "…";
     $("stats").innerHTML = statCard("help", n, "FAQs on your site", 0) + statCard("star", "6+", "Recommended for Google", 1);
@@ -1000,6 +1051,7 @@ async function renderAnalytics(showSkeleton){
       </tbody></table></div></div>` : "";
 
   $("table-wrap").innerHTML = `
+    <div style="display:flex;justify-content:flex-end;margin-bottom:12px"><button type="button" class="btn secondary" onclick="showAnalyticsHelp()" aria-label="How these numbers are calculated"><svg class="i"><use href="#i-help"/></svg>How is this calculated?</button></div>
     <div class="panel"><h3>Page views — last 14 days</h3>${lineChart(r.pageViewsByDay.labels, r.pageViewsByDay.counts)}</div>
     <div class="grid2"><div class="panel"><h3>Most-visited pages</h3>${topPagesHtml}</div>${sectionHtml || configHtml}</div>
     ${sectionHtml ? `<div class="grid2">${configHtml}</div>` : ""}

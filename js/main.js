@@ -524,6 +524,25 @@ async function loadPublicContent() {
 }
 loadPublicContent();
 
+/* ---------- Team (managed from the admin; initials when there is no photo) ---------- */
+function teamCard(t, i) {
+  const li = safeUrl(t.linkedin), ok = /^https:\/\/([\w-]+\.)?linkedin\.com\//i.test(li);
+  return `<article class="card team-card reveal" style="--i:${i % 4}">
+    <div class="team-av">${mediaHtml({ name: t.name, imageUrl: t.imageUrl }, i, '96px', '')}</div>
+    <h3>${esc(t.name)}</h3>${t.role ? `<p class="team-role">${esc(t.role)}</p>` : ''}${t.about ? `<p class="team-about">${esc(t.about)}</p>` : ''}
+    ${ok ? `<a class="btn btn-primary btn-sm" href="${esc(li)}" target="_blank" rel="noopener" aria-label="${esc(t.name)} on LinkedIn">LinkedIn</a>` : ''}
+  </article>`;
+}
+(async function loadTeam() {
+  const sec = $('team'), grid = $('team-grid'); if (!sec || !grid) return;
+  try {
+    const r = await apiCall('publicTeam');
+    const list = (r && r.ok && Array.isArray(r.team) ? r.team : []).filter(t => t && t.name);
+    if (!list.length) return;
+    grid.innerHTML = list.map(teamCard).join(''); sec.hidden = false; observeReveals(grid);
+  } catch (e) { /* section stays hidden */ }
+})();
+
 /* ---------- Testimonials + live stats ---------- */
 function starsHtml(n) { return `<span class="stars" role="img" aria-label="${n} out of 5 stars">${[1, 2, 3, 4, 5].map(i => `<span class="${i <= n ? '' : 'off'}">${ICON.star}</span>`).join('')}</span>`; }
 const tTrack = $('testimonial-grid');
