@@ -722,7 +722,7 @@ let cache = {}; // in-memory only, per tab — lets tab switches render instantl
 
 const STARTER_FAQS = [{"question": "What services do you offer as a product designer and front-end developer?", "answer": "I'm Ainsley C., a product designer and front-end developer. I offer UI/UX design, Figma design systems and front-end development with React and Next.js, from the first wireframe to a responsive, working interface. Because I design the screens and build them in code, nothing gets lost between design and development."}, {"question": "What kinds of projects have you built?", "answer": "My work includes task management systems for creating, assigning, prioritising and tracking tasks, a bike management app that tracks fuel, mileage, maintenance and expenses, energy management interfaces, and Figma design systems. Each project in the Projects section lists the technologies used and, where available, a live link and GitHub repository."}, {"question": "Can you design and build real-time dashboards and monitoring systems?", "answer": "Yes. Real-time dashboards and monitoring systems are a core part of what I do. I design the data-heavy screens in Figma, then build them with React and Next.js so live numbers, statuses and charts stay clear, fast and easy to read on any device."}, {"question": "Which technologies and design tools do you use?", "answer": "For design I use Figma for UI/UX, wireframes and design systems. For development I use React and Next.js with Tailwind CSS, plus motion design for small interaction details. Turning a Figma design system into reusable code components is a regular part of my workflow."}, {"question": "Can you improve the SEO and speed of my website?", "answer": "Yes. SEO optimisation is part of how I build websites: semantic HTML, clear headings, descriptive meta titles and descriptions, structured data such as the FAQ markup on this page, fast-loading pages and mobile-friendly layouts, so search engines can understand and rank your content. If you already have a site, get in touch and I can look at where it can improve."}, {"question": "Are you available for freelance work, and how do I contact you?", "answer": "Yes, I'm currently open to freelance projects. The quickest way to reach me is the contact form in the Contact section of this page: tell me what you're building and I'll reply by email. You can also connect with me on LinkedIn."}];
 const FIELD_SPECS = {
-  Projects: [ {key:"title",label:"Title",type:"text"}, {key:"category",label:"Category (shown as a label on the card, e.g. Web App)",type:"text"}, {key:"desc",label:"Description",type:"textarea"}, {key:"tags",label:"Technologies (comma separated)",type:"text"}, {key:"url",label:"Live URL",type:"text"}, {key:"githubUrl",label:"GitHub URL",type:"text"}, {key:"status",label:"Badge",type:"select",options:["","new","upcoming"]}, {key:"upcomingDate",label:"Countdown target (if Upcoming)",type:"datetime-local"}, {key:"order",label:"Sort order",type:"number"}, {key:"image",label:"Image",type:"image"} ],
+  Projects: [ {key:"title",label:"Title",type:"text"}, {key:"category",label:"Category (shown as a label on the card, e.g. Web App)",type:"text"}, {key:"desc",label:"Description",type:"textarea"}, {key:"tags",label:"Technologies (comma separated)",type:"text"}, {key:"url",label:"Live URL",type:"text"}, {key:"githubUrl",label:"GitHub URL",type:"text"}, {key:"developedBy",label:"Developed by (shown next to View Project)",type:"select",options:["Owner","Team"]}, {key:"status",label:"Badge",type:"select",options:["","new","upcoming"]}, {key:"upcomingDate",label:"Countdown target (if Upcoming)",type:"datetime-local"}, {key:"order",label:"Sort order",type:"number"}, {key:"image",label:"Image",type:"image"} ],
   Designs: [ {key:"title",label:"Title",type:"text"}, {key:"category",label:"Category (shown as a label on the card)",type:"text"}, {key:"desc",label:"Description",type:"textarea"}, {key:"tags",label:"Tags (comma separated)",type:"text"}, {key:"url",label:"External link",type:"text"}, {key:"status",label:"Badge",type:"select",options:["","new","upcoming"]}, {key:"upcomingDate",label:"Countdown target (if Upcoming)",type:"datetime-local"}, {key:"order",label:"Sort order",type:"number"}, {key:"image",label:"Image",type:"image"} ],
   Tools: [ {key:"name",label:"Name",type:"text"}, {key:"category",label:"Category (e.g. Design, Utility)",type:"text"}, {key:"desc",label:"Short description",type:"text"}, {key:"icon",label:"Icon: an emoji, or an https image URL",type:"text"}, {key:"url",label:"URL",type:"text"}, {key:"order",label:"Sort order",type:"number"} ],
   Blog: [ {key:"title",label:"Title",type:"text"}, {key:"tag",label:"Type",type:"select",options:["Blog","Reel"]}, {key:"category",label:"Category",type:"text"}, {key:"excerpt",label:"Excerpt",type:"textarea"}, {key:"url",label:"URL",type:"text"}, {key:"date",label:"Date (e.g. 2026-10-02)",type:"text"}, {key:"readTime",label:"Reading time (e.g. 5 min)",type:"text"}, {key:"keyTakeaway",label:"Key takeaway (shown in the footer of the post card)",type:"textarea"}, {key:"image",label:"Thumbnail image",type:"image"} ],
@@ -830,7 +830,14 @@ async function renderSettings(){
         <button class="btn secondary" id="reset-btn" type="button">Reset to Default</button>
         <button class="btn secondary" id="discard-btn" type="button" hidden>Discard preview</button>
       </div>
+    </div>
+    <div class="panel">
+      <p style="font-family:'Sora',sans-serif;font-size:17px;font-weight:600;margin:0 0 4px;">Page sections</p>
+      <p style="font-size:12px;color:var(--muted);margin:0 0 8px;">Turn a section off to remove it from the public site, including its menu and footer links. Your content stays saved and comes back when you turn it on. Changes go live right away.</p>
+      <div id="sections-list"></div>
     </div>`;
+  SECT = Array.isArray(r.hiddenSections) ? r.hiddenSections.slice() : [];
+  $("sections-list").innerHTML = sectionRows(); bindSections($("sections-list"));
 
   const sw = $("swatches"), modesEl = $("modes");
   sw.innerHTML = keys.map(k => { const m = meta[k]; return `<button type="button" class="sw" role="radio" data-k="${esc(k)}" aria-label="${esc(m.name)} ${esc(m.accent)}" title="${esc(m.name)}"><span class="dot" style="background:linear-gradient(135deg,${esc(m.accent)},${esc(m.accent2)})"></span><span class="nm">${esc(m.name)}</span><span class="hx">${esc(m.accent)}</span><span class="tick" aria-hidden="true">✓</span></button>`; }).join('');
@@ -945,6 +952,35 @@ function anaApplyCustom(){
   ANR.preset = "custom"; ANR.from = f <= t ? f : t; ANR.to = f <= t ? t : f; renderAnalytics(true);
 }
 { const r0 = anaRange(); ANR.from = r0.from; ANR.to = r0.to; }
+const SECTION_LIST = [["about","About","Who you are and your skills"],["team","Team","Owner and the people behind this project"],["projects","Projects","Project cards"],["designs","Designs","Figma design cards"],["tools","Tools","Creative tools shortcuts"],["blog","Blog & reels","Writing and video cards"],["testimonials","Testimonials","Reviews and the rating charts"],["faq","FAQ","Questions and answers"]];
+let SECT = null;
+async function loadSections(){ if (SECT) return SECT; const r = await api("publicSettings"); SECT = (r && r.ok && Array.isArray(r.hiddenSections)) ? r.hiddenSections.slice() : []; return SECT; }
+async function toggleSection(id, visible){
+  const prev = (SECT || []).slice(), next = visible ? prev.filter(x => x !== id) : prev.concat(prev.includes(id) ? [] : [id]);
+  const res = await api("updateSettings", { hiddenSections: next });
+  if (res.ok) { SECT = next; showToast(((SECTION_LIST.find(s => s[0] === id) || [id, id])[1]) + (visible ? " is now shown" : " is now hidden") + " on the live site"); }
+  else { SECT = prev; showToast(res.error || "Could not save. Deploy the updated Code.gs first."); }
+  return !!res.ok;
+}
+function sectionRows(){
+  return SECTION_LIST.map(([id, label, note]) => { const on = !(SECT || []).includes(id);
+    return `<label style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--border);cursor:pointer"><input type="checkbox" role="switch" data-sec="${id}" ${on ? "checked" : ""} style="width:18px;height:18px;accent-color:var(--accent)"><span style="flex:1"><b>${esc(label)}</b><br><span style="font-size:12px;color:var(--muted)">${esc(note)}</span></span><span class="chip">${on ? "Shown" : "Hidden"}</span></label>`; }).join("");
+}
+function bindSections(el){
+  el.addEventListener("change", async e => {
+    const cb = e.target.closest("[data-sec]"); if (!cb) return;
+    cb.disabled = true; const ok = await toggleSection(cb.dataset.sec, cb.checked); if (!ok) cb.checked = !cb.checked; cb.disabled = false;
+    el.innerHTML = sectionRows();
+  });
+}
+async function mountTeamVisibility(){
+  const wrap = $("table-wrap"); if (!wrap) return;
+  wrap.insertAdjacentHTML("afterbegin", '<div class="panel" id="team-vis" style="margin-bottom:16px"><p class="hint" style="margin:0">Loading…</p></div>');
+  await loadSections(); const box = $("team-vis"); if (!box) return;
+  const on = !SECT.includes("team");
+  box.innerHTML = `<label style="display:flex;align-items:center;gap:12px;cursor:pointer"><input type="checkbox" role="switch" id="team-vis-cb" ${on ? "checked" : ""} style="width:18px;height:18px;accent-color:var(--accent)"><span style="flex:1"><b>Show the Team section on the website</b><br><span style="font-size:12px;color:var(--muted)">Ainsley is always listed first as the owner and primary developer. The people you add here appear after.</span></span><span class="chip">${on ? "Shown" : "Hidden"}</span></label>`;
+  $("team-vis-cb").addEventListener("change", async e => { e.target.disabled = true; const ok = await toggleSection("team", e.target.checked); if (!ok) e.target.checked = !e.target.checked; e.target.disabled = false; box.querySelector(".chip").textContent = e.target.checked ? "Shown" : "Hidden"; });
+}
 function initials(s){const w=String(s||"").trim().split(/\s+/).filter(x=>/[A-Za-z0-9]/.test(x));return ((w[0]||"?").charAt(0)+(w[1]?w[1].charAt(0):"")).toUpperCase();}
 function showAnalyticsHelp(){
   let d=document.getElementById("an-help");
@@ -964,7 +1000,8 @@ function showAnalyticsHelp(){
     document.body.appendChild(d);d.addEventListener("click",e=>{if(e.target===d)d.close()});}
   d.showModal();
 }
-function renderTable(tab, items){
+function renderTable(tab, items){ renderTableBase(tab, items); if (tab === "Team") mountTeamVisibility(); }
+function renderTableBase(tab, items){
   if (tab === "Team") items = items.slice().sort((x, y) => (+x.order || 999) - (+y.order || 999));
   const q = ($("list-search").value || "").trim().toLowerCase();
   if (!items.length) {

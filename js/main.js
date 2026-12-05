@@ -141,7 +141,20 @@ function skeletons() {
 skeletons();
 
 /* ---------- Appearance (admin accent + theme) ---------- */
-apiCall('publicSettings').then(r => { if (r && r.ok && window.PortfolioTheme) window.PortfolioTheme.applySettings(r); }).catch(() => {});
+/* ---------- Admin-controlled section visibility (Settings > Page sections) ---------- */
+const HIDEABLE = ['about', 'team', 'projects', 'designs', 'tools', 'blog', 'testimonials', 'faq'];
+function applySections(list) {
+  const hidden = Array.isArray(list) ? list : [];
+  HIDEABLE.forEach(id => {
+    const off = hidden.indexOf(id) !== -1, sec = $(id);
+    if (sec) sec.hidden = off;
+    if (id === 'faq' && off) { const ld = document.getElementById('faq-jsonld'); if (ld) ld.remove(); }
+    $$('a[href="#' + id + '"]').forEach(a => { const el = a.closest('li') || a; el.hidden = off; });
+  });
+  try { localStorage.setItem('pf_hidden_sections', JSON.stringify(hidden)); } catch (e) {}
+}
+try { applySections(JSON.parse(localStorage.getItem('pf_hidden_sections') || '[]')); } catch (e) {}
+apiCall('publicSettings').then(r => { if (r && r.ok) { if (window.PortfolioTheme) window.PortfolioTheme.applySettings(r); applySections(r.hiddenSections); } }).catch(() => {});
 $('theme-toggle').addEventListener('click', () => window.PortfolioTheme && window.PortfolioTheme.toggle());
 if (window.PortfolioTheme) window.PortfolioTheme.refresh();
 
@@ -343,14 +356,19 @@ let projCar, designCar;
 
 /* ----- Projects ----- */
 let projects = [];
+/* "Developed by : Owner" or "Developed by : Team" (set per project in the admin; blank counts as Owner) */
+function devBadge(p) {
+  const team = String(p.developedBy || '').toLowerCase() === 'team';
+  return `<span class="dev-badge ${team ? 'team' : 'owner'}"><span class="dev-k">Developed by :</span> <b>${team ? 'Team' : 'Owner'}</b></span>`;
+}
 function projectCard(p, i, featured) {
   const live = safeUrl(p.url), gh = safeUrl(p.githubUrl);
   const tags = splitTags(p.tags);
   const title = esc(p.title);
   const liveBtn = live
-    ? `<a href="${esc(live)}" target="_blank" rel="noopener" class="btn btn-primary btn-sm" aria-label="View project: ${title}">View project ${ICON.arrow}</a>`
-    : (gh ? '' : `<button type="button" class="view-project btn btn-ghost btn-sm" aria-label="Ask about project: ${title}">View project</button>`);
-  const ghBtn = gh ? `<a href="${esc(gh)}" target="_blank" rel="noopener" class="btn btn-ghost btn-sm" aria-label="${title} on GitHub">${ICON.github} GitHub</a>` : '';
+    ? `<a href="${esc(live)}" target="_blank" rel="noopener" class="btn btn-primary" aria-label="View project: ${title}">View ${ICON.arrow}</a>`
+    : (gh ? '' : `<button type="button" class="view-project btn btn-ghost" aria-label="Ask about project: ${title}">View</button>`);
+  const ghBtn = gh ? `<a href="${esc(gh)}" target="_blank" rel="noopener" class="btn btn-ghost" aria-label="${title} on GitHub">${ICON.github} <span class="gh-txt">GitHub</span></a>` : '';
   return `<article class="card pcard reveal${featured ? ' featured' : ''}" style="--i:${i % 3}">
     ${statusBadge(p.status)}
     ${mediaHtml(p, i, featured ? '(min-width:1000px) 40vw, 100vw' : '(min-width:1000px) 30vw, (min-width:640px) 45vw, 100vw')}
@@ -360,7 +378,7 @@ function projectCard(p, i, featured) {
       <p class="desc">${esc(p.desc)}</p>
       ${tags.length ? `<div class="tags">${tags.map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div>` : ''}
       ${countdownBlock(p.status, p.upcomingDate, p.id)}
-      <div class="actions">${liveBtn}${ghBtn}</div>
+      <div class="actions${gh ? ' has-gh' : ''}">${liveBtn}${ghBtn}${devBadge(p)}</div>
     </div>
   </article>`;
 }
@@ -539,7 +557,16 @@ function teamCard(t, i) {
     const r = await apiCall('publicTeam');
     const list = (r && r.ok && Array.isArray(r.team) ? r.team : []).filter(t => t && t.name);
     if (!list.length) return;
-    grid.innerHTML = list.map(teamCard).join(''); sec.hidden = false; observeReveals(grid);
+    grid.innerHTML = list.map(teamCard).join('');
+    if (list.length > 3) {
+      // 4+ members: one row that scrolls, with arrows and a counter (same carousel as Projects)
+      grid.classList.add('car-track'); grid.setAttribute('tabindex', '0');
+      grid.setAttribute('aria-roledescription', 'carousel'); grid.setAttribute('aria-label', 'Team members');
+      makeCarousel(grid, 'team').update();
+    } else {
+      grid.dataset.n = String(list.length); // 1, 2 or 3 cards share one row
+    }
+    observeReveals(grid);
   } catch (e) { /* section stays hidden */ }
 })();
 

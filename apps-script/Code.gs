@@ -50,7 +50,7 @@
 // Per-execution memo (globals persist only within one execution; doPost resets them).
 // Bump when the backend changes; the admin page shows it so you can tell whether the
 // latest Code.gs is really the version deployed (Deploy → Manage deployments → New version).
-var BACKEND_VERSION = '3.0-faq-fast';
+var BACKEND_VERSION = '3.1-team-email-range';
 var START_MS_ = 0;
 var MEMO_ = { cfg: null, ss: null, sheets: {} };
 function resetMemo_() { MEMO_ = { cfg: null, ss: null, sheets: {} }; }
@@ -142,7 +142,7 @@ function setupSheets_() {
 // existing column, and is safe to run any number of times. Until a column
 // exists the backend simply ignores that field, so nothing breaks if you skip it.
 var COLUMN_UPGRADES_ = {
-  Projects: ['category', 'githubUrl'],
+  Projects: ['category', 'githubUrl', 'developedBy'],
   Designs: ['category'],
   Tools: ['category'],
   Blog: ['imageUrl', 'readTime', 'category', 'keyTakeaway'],
@@ -156,13 +156,13 @@ function ensureColumns_(name, sh) {
   var wanted = COLUMN_UPGRADES_[name];
   if (!wanted) return;
   var cache = CacheService.getScriptCache();
-  if (cache.get('cols_ok_' + name)) return;
+  if (cache.get('cols_ok2_' + name)) return;
   var lastCol = Math.max(sh.getLastColumn(), 1);
   var headers = sh.getRange(1, 1, 1, lastCol).getValues()[0].map(String);
   wanted.forEach(function (col) {
     if (headers.indexOf(col) === -1) { sh.getRange(1, headers.length + 1).setValue(col); headers.push(col); }
   });
-  cache.put('cols_ok_' + name, '1', 6 * 3600);
+  cache.put('cols_ok2_' + name, '1', 6 * 3600);
 }
 
 function upgradeSheets_() {
@@ -791,7 +791,7 @@ function deleteItem_(payload, username) {
 // Per-collection field whitelist + length limits (defense in depth vs. junk/XSS payloads).
 function validateItem_(collection, item) {
   var rules = {
-    Projects: { title: 200, desc: 2000, tags: 300, imageUrl: 500, url: 500, status: 20, order: 0, upcomingDate: 40, category: 60, githubUrl: 500 },
+    Projects: { title: 200, desc: 2000, tags: 300, imageUrl: 500, url: 500, status: 20, order: 0, upcomingDate: 40, category: 60, githubUrl: 500, developedBy: 20 },
     Designs: { title: 200, desc: 2000, tags: 300, imageUrl: 500, url: 500, status: 20, order: 0, upcomingDate: 40, category: 60 },
     Tools: { name: 100, icon: 500, url: 500, order: 0, desc: 200, category: 60 },
     Blog: { title: 200, excerpt: 2000, url: 500, date: 40, tag: 20, imageUrl: 500, readTime: 20, category: 60, keyTakeaway: 600 },
@@ -820,6 +820,9 @@ function validateItem_(collection, item) {
   });
   if (clean.linkedin && !/^https:\/\/([\w-]+\.)?linkedin\.com\//i.test(clean.linkedin)) {
     throw new AppError_('E_BAD_INPUT', 'LinkedIn link must start with https://www.linkedin.com/');
+  }
+  if (clean.developedBy && ['Owner', 'Team'].indexOf(clean.developedBy) === -1) {
+    throw new AppError_('E_BAD_INPUT', 'Developed by must be Owner or Team');
   }
   if (clean.tag && ['Blog', 'Reel', ''].indexOf(clean.tag) === -1) {
     throw new AppError_('E_BAD_INPUT', 'Invalid tag');
@@ -1084,6 +1087,7 @@ function handlePublicSettings_() {
     accent2: preset.accent2,
     themeMode: mode,
     presets: Object.keys(ACCENT_PRESETS),
+    hiddenSections: getHiddenSections_(),
     presetMeta: ACCENT_PRESETS,
     defaults: { accentPreset: DEFAULT_ACCENT_PRESET, themeMode: DEFAULT_THEME_MODE }
   };
@@ -1093,7 +1097,13 @@ function handlePublicSettings_() {
 function handleUpdateSettings_(payload, username) {
   var hasPreset = payload.accentPreset !== undefined && payload.accentPreset !== null && payload.accentPreset !== '';
   var hasMode = payload.themeMode !== undefined && payload.themeMode !== null && payload.themeMode !== '';
-  if (!hasPreset && !hasMode) throw new AppError_('E_BAD_INPUT', 'Nothing to update');
+  var hasSections = Array.isArray(payload.hiddenSections);
+  if (hasSections) {
+    var cleanIds = payload.hiddenSections.map(function (s) { return sanitizeStr_(s, 30); }).filter(function (s) { return HIDEABLE_SECTIONS.indexOf(s) !== -1; });
+    setSetting_('hiddenSections', cleanIds.join(','));
+    audit_(username, 'UPDATE_SETTINGS', 'hiddenSections=' + cleanIds.join(','));
+  }
+  if (!hasPreset && !hasMode) { if (hasSections) return { ok: true }; throw new AppError_('E_BAD_INPUT', 'Nothing to update'); }
 
   var presetKey, mode;
   if (hasPreset) {
@@ -1513,4 +1523,11 @@ function handleEmailUsage_() {
   });
   var remaining = MailApp.getRemainingDailyQuota();
   return { ok: true, quota: { used: sentToday, remaining: remaining, limit: sentToday + remaining }, daily: { labels: labels, counts: counts }, accounts: accounts };
+}
+
+// ===== Added by patch: show/hide sections =====
+var HIDEABLE_SECTIONS = ['about', 'team', 'projects', 'designs', 'tools', 'blog', 'testimonials', 'faq'];
+function getHiddenSections_() {
+  var raw = String(getSetting_('hiddenSections', '') || '');
+  return raw.split(',').map(function (s) { return s.trim(); }).filter(function (s) { return HIDEABLE_SECTIONS.indexOf(s) !== -1; });
 }
